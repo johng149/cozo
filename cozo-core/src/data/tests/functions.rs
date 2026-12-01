@@ -12,7 +12,7 @@ use regex::Regex;
 use serde_json::json;
 
 use crate::data::functions::*;
-use crate::data::value::{DataValue, RegexWrapper};
+use crate::data::value::{DataValue, Num, RegexWrapper};
 use crate::DbInstance;
 
 #[test]
@@ -1415,6 +1415,26 @@ fn test_uuid() {
 
     // uuid_v5 with unknown namespace should fail
     assert!(op_uuid_v5(&[DataValue::from("unknown"), DataValue::from("test")]).is_err());
+}
+
+#[test]
+fn test_uuid_v5_typed_values() {
+    let hash = |name| op_uuid_v5(&[DataValue::from("url"), name]);
+    let int = DataValue::Num(Num::Int(1));
+    let float = DataValue::Num(Num::Float(1.0));
+    let string = DataValue::from("1");
+    assert_ne!(hash(int.clone()).unwrap(), hash(float).unwrap());
+    assert_ne!(hash(int).unwrap(), hash(string.clone()).unwrap());
+    assert_eq!(
+        hash(string).unwrap(),
+        op_to_uuid(&[DataValue::from("21553593-5284-5beb-a65d-e1aee3ad5de3")]).unwrap()
+    );
+    assert_eq!(
+        hash(DataValue::Num(Num::Float(-0.0))).unwrap(),
+        hash(DataValue::Num(Num::Float(0.0))).unwrap()
+    );
+    assert!(hash(DataValue::Num(Num::Float(f64::NAN))).is_err());
+    assert!(hash(DataValue::List(vec![DataValue::Null])).is_err());
 }
 
 #[test]

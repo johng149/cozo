@@ -1646,3 +1646,28 @@ fn test_uuid_v5() {
         .run_default(r#"?[id] <- [[uuid_v5("unknown", "test")]]"#)
         .is_err());
 }
+
+#[test]
+fn test_uuid_v5_composite_names() {
+    let db = DbInstance::default();
+    let result = db
+        .run_default(
+            r#"?[left, right, child, edge] <- [[
+                uuid_v5("url", ["ab", "c"]),
+                uuid_v5("url", ["a", "bc"]),
+                uuid_v5("url", ["id::child", to_uuid("00112233-4455-6677-8899-aabbccddeeff"), "sys::identifier", [3]]),
+                uuid_v5("url", ["id::edge", to_uuid("00112233-4455-6677-8899-aabbccddeeff"), "sys::identifier", [], []])
+            ]]"#,
+        )
+        .unwrap();
+    let row = &result.rows[0];
+    assert_ne!(row[0], row[1]);
+    assert_eq!(
+        row[2].get_uuid().unwrap().to_string(),
+        "b7b31345-e907-54ad-8215-c9290dd87d9a"
+    );
+    assert_eq!(
+        row[3].get_uuid().unwrap().to_string(),
+        "533e3d66-72b2-5873-8145-b256e2207713"
+    );
+}

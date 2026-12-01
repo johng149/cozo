@@ -2569,9 +2569,44 @@ pub(crate) fn op_uuid_v5(args: &[DataValue]) -> Result<DataValue> {
         }
         _ => bail!("first argument to uuid_v5 must be a UUID (via to_uuid()) or one of: dns, url, oid, x500"),
     };
-    let name = args[1].get_str().ok_or_else(|| miette!("second argument to uuid_v5 must be a string"))?;
-    let id = uuid::Uuid::new_v5(&namespace, name.as_bytes());
-    Ok(DataValue::uuid(id))
+    let mut name = Vec::new();
+    encode_typed_name(&args[1], &mut name)?;
+    Ok(DataValue::uuid(uuid::Uuid::new_v5(&namespace, &name)))
+}
+
+// Tags and length prefixes distinguish both types and boundaries in composite names.
+fn encode_typed_name(value: &DataValue, out: &mut Vec<u8>) -> Result<()> {
+    match value {
+        DataValue::Bool(b) => out.extend_from_slice(&[b'b', u8::from(*b)]),
+        DataValue::Num(Num::Int(i)) => {
+            out.push(b'i');
+            out.extend_from_slice(&i.to_be_bytes());
+        }
+        DataValue::Num(Num::Float(f)) => {
+            ensure!(!f.is_nan(), "uuid_v5 does not accept NaN");
+            let f = if *f == 0.0 { 0.0 } else { *f };
+            out.push(b'f');
+            out.extend_from_slice(&f.to_bits().to_be_bytes());
+        }
+        DataValue::Str(s) => {
+            out.push(b's');
+            out.extend_from_slice(&(s.len() as u64).to_be_bytes());
+            out.extend_from_slice(s.as_bytes());
+        }
+        DataValue::Uuid(UuidWrapper(id)) => {
+            out.push(b'u');
+            out.extend_from_slice(id.as_bytes());
+        }
+        DataValue::List(items) => {
+            out.push(b'l');
+            out.extend_from_slice(&(items.len() as u64).to_be_bytes());
+            for item in items {
+                encode_typed_name(item, out)?;
+            }
+        }
+        _ => bail!("uuid_v5 names must be booleans, integers, floats, strings, UUIDs, or lists of these"),
+    }
+    Ok(())
 }
 
 define_op!(OP_UUID_TIMESTAMP, 1, false);
